@@ -1,0 +1,26 @@
+{
+  "name": "godot-pilot",
+  "version": "0.1.0",
+  "description": "Lets coding agents play and test Godot games in the engine, as a desktop app, in the browser or with a phone profile.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "godot-pilot": "bin/godot-pilot.mjs"
+  },
+  "exports": {
+    ".": "./src/session.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "playwright": "^1.65.1",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}
