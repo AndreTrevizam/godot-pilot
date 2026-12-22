@@ -93,7 +93,10 @@ export async function stageProject(project, slot = 'engine') {
   const presets = path.join(source, 'export_presets.cfg')
   if (fs.existsSync(presets)) fs.copyFileSync(presets, path.join(stage, 'export_presets.cfg'))
   else fs.rmSync(path.join(stage, 'export_presets.cfg'), { force: true })
-  const { output } = await runGodot(['--headless', '--path', stage, '--import'])
+  const importing = ['--headless', '--path', stage, '--import']
+  let { output } = await runGodot(importing)
+  // A first import can load a theme or scene before the files it needs are imported.
+  if (errorsIn(output).length) output = (await runGodot(importing)).output
   const errors = errorsIn(output)
   if (errors.length) throw new Error(`The project has errors:\n${errors.slice(0, 20).join('\n')}`)
   return { id, home, stage, source }

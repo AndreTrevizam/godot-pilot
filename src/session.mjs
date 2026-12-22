@@ -177,6 +177,7 @@ export class Session {
   async reveal(where) {
     let last
     let stuck = 0
+    let sideways = true
     while (stuck < 4) {
       const item = await this.find(where)
       stuck = last && last.x === item.x && last.y === item.y ? stuck + 1 : 0
@@ -192,7 +193,11 @@ export class Session {
         const from = horizontal ? [x - pull / 2, y] : [x, y - pull / 2]
         const to = horizontal ? [x + pull / 2, y] : [x, y + pull / 2]
         await this.touch({ from, to, holdMs: 120 })
-      } else await this.scroll({ x, y, notches: direction * 2, horizontal })
+      } else {
+        // Godot 4.8 inverts the horizontal wheel on the web, so fall back to the vertical one.
+        if (stuck) sideways = false
+        await this.scroll({ x, y, notches: direction * 2, horizontal: horizontal && sideways })
+      }
       await sleep(80)
     }
     throw new Error(`Scrolling does not move the list with ${show(last)}${this.touchOnly ? '. Controls inside it may be blocking the finger (mouse_filter should be Pass)' : ''}.`)

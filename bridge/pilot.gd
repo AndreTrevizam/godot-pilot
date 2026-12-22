@@ -68,7 +68,11 @@ func _answer(request: Dictionary) -> void:
 		"input":
 			result = await _play_input(args.get("events", []))
 		"screenshot":
+			# In low processor mode an idle game draws nothing, so the wait would never end.
+			var saves_power := OS.low_processor_usage_mode
+			OS.low_processor_usage_mode = false
 			await RenderingServer.frame_post_draw
+			OS.low_processor_usage_mode = saves_power
 			var image := get_tree().root.get_texture().get_image()
 			result = {"png": Marshalls.raw_to_base64(image.save_png_to_buffer())}
 		"frames":
