@@ -15,6 +15,15 @@ Use the godot-pilot MCP tools. Without them, the same commands exist in the term
 6. `save_recording` for a path worth repeating; `replay` runs it again.
 7. `close`.
 
+## Action games and controls
+
+- `pad` for gamepads, `combo` for overlapping inputs, `hold` for what stays pressed.
+- You are slower than the game. Call `pace` with `stepped: true` first, and add `watch` to each action instead of calling `look`. For real time, write a script like `examples/playtests/arena-reflexes.mjs`.
+- `key`, `pad`, `combo` and `hold` return the game actions they fired.
+- To test remapping, for each keyboard and gamepad binding: the new input fires the action, the old one does not, a duplicate is handled, `actions` agrees with the screen, and all of it survives reopening with `fresh: false`.
+
+## Always
+
 - Coordinates are screenshot pixels.
 - `click` says what was under the pointer. If it is not what you meant, something covers it.
 - Test the refusals too: click outside, drag into an obstacle, undo, reload, close in the middle.

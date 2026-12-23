@@ -6,6 +6,16 @@ const MAX_ITEMS := 250
 const MAX_DEPTH := 6
 const SECRET_WORDS: Array[String] = ["password", "secret", "token", "api_key"]
 const BUTTONS := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, "middle": MOUSE_BUTTON_MIDDLE}
+const PAD_BUTTONS := {
+	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y,
+	"lb": JOY_BUTTON_LEFT_SHOULDER, "rb": JOY_BUTTON_RIGHT_SHOULDER, "ls": JOY_BUTTON_LEFT_STICK, "rs": JOY_BUTTON_RIGHT_STICK,
+	"back": JOY_BUTTON_BACK, "start": JOY_BUTTON_START, "guide": JOY_BUTTON_GUIDE,
+	"up": JOY_BUTTON_DPAD_UP, "down": JOY_BUTTON_DPAD_DOWN, "left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT,
+}
+const PAD_AXES := {
+	"left_x": JOY_AXIS_LEFT_X, "left_y": JOY_AXIS_LEFT_Y, "right_x": JOY_AXIS_RIGHT_X, "right_y": JOY_AXIS_RIGHT_Y,
+	"left_trigger": JOY_AXIS_TRIGGER_LEFT, "right_trigger": JOY_AXIS_TRIGGER_RIGHT,
+}
 
 var _socket := WebSocketPeer.new()
 var _greeted := false
@@ -13,6 +23,9 @@ var _pointer := Vector2.ZERO
 var _held_buttons := 0
 var _held_keys: Dictionary[Key, bool] = {}
 var _touches: Dictionary[int, Vector2] = {}
+var _plugged: Dictionary[int, bool] = {}
+var _fired: Dictionary[StringName, bool] = {}
+var _running_scale := 1.0
 
 
 func _ready() -> void:
@@ -27,6 +40,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	for action in InputMap.get_actions():
+		if Input.is_action_pressed(action):
+			_fired[action] = true
 	_socket.poll()
 	if _socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
@@ -78,6 +94,14 @@ func _answer(request: Dictionary) -> void:
 		"frames":
 			for i in int(args.get("count", 1)):
 				await get_tree().process_frame
+			result = {}
+		"plug":
+			_plug(int(args.device), args.connected)
+			result = {"note": "Outside the browser the game gets the events, but Input.get_connected_joypads() stays empty."}
+		"actions":
+			result = _list_actions()
+		"pace":
+			_set_pace(args)
 			result = {}
 		"touch_profile":
 			Input.emulate_touch_from_mouse = true
@@ -310,12 +334,25 @@ func _is_secret(field: String) -> bool:
 #region Playing
 
 func _play_input(events: Array) -> Dictionary:
+	var start := Time.get_ticks_msec()
 	for event: Dictionary in events:
 		match event.type:
 			"wait":
 				await get_tree().create_timer(float(event.ms) / 1000.0, true, false, true).timeout
+			"until":
+				var left := start + float(event.ms) - Time.get_ticks_msec()
+				if left <= 0:
+					continue
+				# Timers end after the nodes ran; the await below puts the next event before them, or is_action_just_pressed would miss it.
+				await get_tree().create_timer(left / 1000.0, true, false, true).timeout
 			"move":
 				_move(Vector2(event.x, event.y))
+			"move_by":
+				_move(_pointer + Vector2(event.dx, event.dy))
+			"pad_button":
+				_press_pad(event)
+			"pad_axis":
+				_push_axis(event)
 			"down", "up":
 				_press_button(BUTTONS[event.get("button", "left")], event.type == "down", event.get("double", false))
 			"wheel":
@@ -329,7 +366,58 @@ func _play_input(events: Array) -> Dictionary:
 		Input.flush_buffered_events()
 		await get_tree().process_frame
 	var hovered := get_tree().root.gui_get_hovered_control()
-	return {"hovered": str(hovered.get_path()) if hovered else ""}
+	var fired := _fired.keys()
+	_fired.clear()
+	return {"hovered": str(hovered.get_path()) if hovered else "", "actions": fired}
+
+
+func _plug(device: int, connected: bool) -> void:
+	if _plugged.get(device, false) != connected:
+		_plugged[device] = connected
+		Input.joy_connection_changed.emit(device, connected)
+
+
+func _press_pad(request: Dictionary) -> void:
+	_plug(int(request.device), true)
+	var event := InputEventJoypadButton.new()
+	event.device = int(request.device)
+	event.button_index = PAD_BUTTONS[request.button]
+	event.pressed = request.down
+	event.pressure = 1.0 if request.down else 0.0
+	Input.parse_input_event(event)
+
+
+func _push_axis(request: Dictionary) -> void:
+	_plug(int(request.device), true)
+	var event := InputEventJoypadMotion.new()
+	event.device = int(request.device)
+	event.axis = PAD_AXES[request.axis]
+	event.axis_value = request.value
+	Input.parse_input_event(event)
+
+
+# Time stops with time_scale, not with a pause, so the pause menu of the game still works.
+func _set_pace(args: Dictionary) -> void:
+	if args.running:
+		Engine.time_scale = args.get("speed", _running_scale)
+	elif Engine.time_scale > 0:
+		_running_scale = Engine.time_scale
+		Engine.time_scale = 0.0
+
+
+func _list_actions() -> Dictionary:
+	var actions: Array[Dictionary] = []
+	var conflicts: Array[String] = []
+	var names := InputMap.get_actions().filter(func(action: StringName) -> bool: return not action.begins_with("ui_"))
+	for action: StringName in names:
+		var bindings: Array[String] = []
+		for event in InputMap.action_get_events(action):
+			bindings.append(event.as_text())
+			for other: StringName in names:
+				if other > action and InputMap.action_has_event(other, event):
+					conflicts.append("%s is both %s and %s" % [event.as_text(), action, other])
+		actions.append({"action": action, "bindings": bindings, "pressed": Input.is_action_pressed(action), "strength": Input.get_action_strength(action)})
+	return {"actions": actions, "conflicts": conflicts}
 
 
 func _move(to: Vector2) -> void:

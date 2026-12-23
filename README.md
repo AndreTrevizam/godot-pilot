@@ -1,6 +1,6 @@
 # godot-pilot
 
-Permite que um agente (Claude Code, Codex ou outro) **jogue e teste** qualquer jogo feito na Godot 4: ele vê a tela, clica, arrasta, digita, toca com um ou dois dedos e confere o resultado.
+Permite que um agente (Claude Code, Codex ou outro) **jogue e teste** qualquer jogo feito na Godot 4: ele vê a tela, usa teclado, mouse, gamepad e toque, e confere o resultado.
 
 | Modo | O que roda | Quando usar |
 | --- | --- | --- |
@@ -49,6 +49,21 @@ godot-pilot close
 
 `godot-pilot help` lista todos os comandos. São os mesmos no MCP.
 
+## Gamepad, jogos de ação e controles remapeáveis
+
+| Comando | Para que serve |
+| --- | --- |
+| `pad` | botões, analógicos e gatilhos: `pad left=[1,0] rt=0.8 ms=500` |
+| `combo` | entradas sobrepostas, cada uma com seu início e duração, inclusive vários dedos |
+| `hold` | define tudo o que o jogador está segurando agora |
+| `plug` | conecta ou desconecta um controle |
+| `pace` | `stepped=true` para o jogo entre um comando e outro; `speed=0.5` é câmera lenta |
+| `actions` | mostra as teclas e os botões ligados a cada ação e as repetições |
+
+`key`, `pad`, `combo` e `hold` devolvem as ações do jogo que dispararam. É assim que se confere um remapeamento: a tecla nova dispara a ação, a antiga não, e tudo continua igual depois de reabrir com `fresh=false`.
+
+Um modelo leva mais de um segundo por decisão. Em jogos rápidos há dois caminhos: `pace stepped=true`, em que o jogo espera, ou um script com reflexos em tempo real, como `examples/playtests/arena-reflexes.mjs`.
+
 ## Fuzzing
 
 `godot-pilot fuzz rules=./rules.mjs minutes=5` joga ações sorteadas e confere regras que nunca podem quebrar. Ao falhar, guarda a semente, a tela e a menor sequência que repete o erro. O arquivo de regras exporta:
@@ -61,6 +76,8 @@ godot-pilot close
 
 ## Limites
 
+- Fora do navegador, o jogo recebe os eventos do gamepad, mas `Input.get_connected_joypads()` continua vazio. Para testar telas que dependem dessa lista, use `browser`.
+- Vibração e sensores de movimento do controle não são simulados.
 - O perfil de celular simula tamanho e toque, mas não o desempenho nem o sistema de um aparelho real.
 - No modo `engine` com celular, `OS.has_feature("mobile")` continua falso.
 - `webkit` e `firefox` aceitam só um toque simples, sem arrastar com o dedo.

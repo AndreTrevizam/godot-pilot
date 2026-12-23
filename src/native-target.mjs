@@ -61,6 +61,10 @@ export class NativeTarget {
     return this.bridge.call('inspect', { node, property })
   }
 
+  plug(args) {
+    return this.bridge.call('plug', args)
+  }
+
   input(events) {
     return this.bridge.call('input', { events: events.map(event => (event.type === 'key' ? { ...event, key: godotKey(event.key) } : event)) })
   }

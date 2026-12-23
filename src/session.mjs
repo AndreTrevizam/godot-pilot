@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { change, timeline } from './controls.mjs'
 import { errorsIn } from './godot.mjs'
 import { NativeTarget } from './native-target.mjs'
 import { exportStage, stageProject, userDataFolder } from './stage.mjs'
@@ -9,7 +10,7 @@ import { WebTarget } from './web-target.mjs'
 
 const POLL_MS = 100
 const PHONE = { name: 'Pixel 7', size: [412, 839] }
-const RECORDED = new Set(['click', 'drag', 'scroll', 'reveal', 'type', 'key', 'touch', 'pinch', 'wait', 'check', 'reload', 'choose_file', 'download'])
+const RECORDED = new Set(['click', 'drag', 'scroll', 'reveal', 'type', 'key', 'pad', 'combo', 'hold', 'plug', 'pace', 'touch', 'pinch', 'wait', 'check', 'reload', 'choose_file', 'download'])
 
 const interpolate = (from, to, t) => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]
 const names = item => [item.text, item.label, item.placeholder].filter(Boolean)
@@ -23,7 +24,8 @@ export class Session {
   async open({ project, mode = 'engine', url, phone = false, size = [1280, 720], headed = false, headless = false, browser, fresh = true }) {
     await this.close()
     this.steps = []
-    this.logStart = 0
+    this.holding = {}
+    this.stepped = false
     this.touchOnly = Boolean(phone)
     const phoneName = phone === true ? PHONE.name : phone
     if (url) {
@@ -57,7 +59,9 @@ export class Session {
 
   async perform(name, args = {}) {
     if (typeof this[name] !== 'function') throw new Error(`Unknown command: ${name}`)
-    const result = await this[name](args)
+    const { watch, ...rest } = args
+    let result = await this[name](rest)
+    if (watch) result = { ...result, seen: await this.watch(watch) }
     if (RECORDED.has(name)) this.steps.push({ [name]: args })
     return result
   }
@@ -85,6 +89,14 @@ export class Session {
     return this.game.inspect(node, property)
   }
 
+  async watch(list) {
+    const read = async place => {
+      const at = place.lastIndexOf(':')
+      return [place, (await this.game.inspect(place.slice(0, at), place.slice(at + 1))).value]
+    }
+    return Object.fromEntries(await Promise.all(list.map(read)))
+  }
+
   log({ last = 40 } = {}) {
     return { lines: this.game.log.slice(-last), errors: this.errors() }
   }
@@ -93,7 +105,51 @@ export class Session {
     return errorsIn((this.target?.log ?? []).join('\n'))
   }
 
+  /** The input actions of the game, with the keys and buttons bound to them now. */
+  actions({ filter = '' } = {}) {
+    return this.game.bridge.call('actions').then(({ actions, conflicts }) => ({ actions: actions.filter(({ action }) => action.includes(filter)), conflicts }))
+  }
+
   // --- Playing ---
+
+  /** Sends input. In stepped pace the game only moves while this runs. */
+  async act(events) {
+    if (!this.stepped) return this.game.input(events)
+    await this.game.bridge.call('pace', { running: true })
+    try {
+      return await this.game.input(events)
+    } finally {
+      await this.game.bridge.call('pace', { running: false })
+    }
+  }
+
+  async pace({ stepped = false, speed }) {
+    this.stepped = stepped
+    await this.game.bridge.call('pace', { running: true, ...(speed ? { speed } : {}) })
+    if (stepped) await this.game.bridge.call('pace', { running: false })
+    return { stepped }
+  }
+
+  async pad({ ms = 80, ...controls }) {
+    return this.combo({ steps: [{ ms, ...controls }] })
+  }
+
+  async combo({ steps }) {
+    const { actions } = await this.act(timeline(steps))
+    return { actions }
+  }
+
+  /** Changes what stays pressed. Everything not listed is released. */
+  async hold({ ms = 0, ...controls }) {
+    const events = change(this.holding, controls)
+    this.holding = controls
+    const { actions } = await this.act([...events, { type: 'wait', ms }])
+    return { actions }
+  }
+
+  async plug({ device = 0, connected = true }) {
+    return this.game.plug({ device, connected })
+  }
 
   async find({ text, node, index }) {
     const { items } = await this.game.look()
@@ -138,13 +194,13 @@ export class Session {
     if (this.touchOnly) return this.touch({ from: [x, y] })
     const press = [{ type: 'down', button }, { type: 'up', button }]
     const again = double ? [{ type: 'down', button, double }, { type: 'up', button, double }] : []
-    const { hovered } = await this.game.input([{ type: 'move', x, y }, ...press, ...again])
+    const { hovered } = await this.act([{ type: 'move', x, y }, ...press, ...again])
     return { at: [x, y], over: hovered || 'the game world' }
   }
 
   async move(args) {
     const [x, y] = await this.point(args)
-    const { hovered } = await this.game.input([{ type: 'move', x, y }])
+    const { hovered } = await this.act([{ type: 'move', x, y }])
     return { at: [x, y], over: hovered || 'the game world' }
   }
 
@@ -153,7 +209,7 @@ export class Session {
     const end = by ? [start[0] + by[0], start[1] + by[1]] : await this.point(to)
     if (this.touchOnly) return this.touch({ from: start, to: end, steps, ms })
     const path = Array.from({ length: steps }, (_, i) => interpolate(start, end, (i + 1) / steps))
-    await this.game.input([
+    await this.act([
       { type: 'move', x: start[0], y: start[1] },
       ...keys.map(key => ({ type: 'key', key, down: true })),
       { type: 'down', button },
@@ -169,7 +225,7 @@ export class Session {
     const { window } = hasPlace ? {} : await this.game.look()
     const [x, y] = hasPlace ? await this.point(where) : [window[0] / 2, window[1] / 2]
     const step = { type: 'wheel', [horizontal ? 'dx' : 'dy']: Math.sign(notches) }
-    await this.game.input([{ type: 'move', x, y }, ...Array(Math.abs(notches)).fill(step)])
+    await this.act([{ type: 'move', x, y }, ...Array(Math.abs(notches)).fill(step)])
     return { at: [x, y] }
   }
 
@@ -206,25 +262,25 @@ export class Session {
   async type({ text, clear = false, enter = false }) {
     const tap = key => [{ type: 'key', key, down: true }, { type: 'key', key, down: false }]
     const all = [{ type: 'key', key: 'ControlOrMeta', down: true }, ...tap('KeyA'), { type: 'key', key: 'ControlOrMeta', down: false }, ...tap('Backspace')]
-    await this.game.input([...(clear ? all : []), { type: 'text', text }, ...(enter ? tap('Enter') : [])])
+    await this.act([...(clear ? all : []), { type: 'text', text }, ...(enter ? tap('Enter') : [])])
     return {}
   }
 
   async key({ keys, ms = 40 }) {
     const list = Array.isArray(keys) ? keys : [keys]
-    await this.game.input([
+    const { actions } = await this.act([
       ...list.map(key => ({ type: 'key', key, down: true })),
       { type: 'wait', ms },
       ...[...list].reverse().map(key => ({ type: 'key', key, down: false })),
     ])
-    return {}
+    return { actions }
   }
 
   async touch({ from, to, steps = 12, ms = 240, holdMs = 0, ...where }) {
     const start = await this.point(from ?? where)
     const end = to ? await this.point(to) : start
     const path = to ? Array.from({ length: steps }, (_, i) => interpolate(start, end, (i + 1) / steps)) : []
-    await this.game.input([
+    await this.act([
       { type: 'touch', phase: 'down', x: start[0], y: start[1] },
       ...path.flatMap(([x, y]) => [{ type: 'touch', phase: 'move', x, y }, { type: 'wait', ms: ms / steps }]),
       { type: 'wait', ms: holdMs || 40 },
@@ -242,20 +298,20 @@ export class Session {
     }
     const both = (phase, t) => fingers(t).map(([fx, fy], finger) => ({ type: 'touch', phase, finger, x: fx, y: fy }))
     const moves = Array.from({ length: steps }, (_, i) => [...both('move', (i + 1) / steps), { type: 'wait', ms: ms / steps }])
-    await this.game.input([...both('down', 0), ...moves.flat(), ...both('up', 1)])
+    await this.act([...both('down', 0), ...moves.flat(), ...both('up', 1)])
     return {}
   }
 
   // --- Waiting and checking ---
 
   async wait({ ms, timeoutMs = 10_000, ...condition }) {
-    if (ms) return sleep(ms, {})
+    if (ms) return this.stepped ? this.act([{ type: 'wait', ms }]).then(() => ({})) : sleep(ms, {})
     const deadline = Date.now() + timeoutMs
     let reason
     do {
       reason = await this.mismatch(condition)
       if (!reason) return {}
-      await sleep(POLL_MS)
+      await (this.stepped ? this.act([{ type: 'wait', ms: POLL_MS }]) : sleep(POLL_MS))
     } while (Date.now() < deadline)
     throw new Error(`Waited ${timeoutMs / 1000} s: ${reason}`)
   }
