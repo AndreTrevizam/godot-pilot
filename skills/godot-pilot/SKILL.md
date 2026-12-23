@@ -21,6 +21,7 @@ Use the godot-pilot MCP tools. Without them, the same commands exist in the term
 - You are slower than the game. Call `pace` with `stepped: true` first, and add `watch` to each action instead of calling `look`. For real time, write a script like `examples/playtests/arena-reflexes.mjs`.
 - `key`, `pad`, `combo` and `hold` return the game actions they fired.
 - To test remapping, for each keyboard and gamepad binding: the new input fires the action, the old one does not, a duplicate is handled, `actions` agrees with the screen, and all of it survives reopening with `fresh: false`.
+- Go through every menu with the gamepad alone. By default Godot moves the focus with the d-pad but binds no gamepad button to `ui_accept` or `ui_cancel`.
 
 ## Always
 

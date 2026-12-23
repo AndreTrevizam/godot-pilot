@@ -53,7 +53,7 @@ godot-pilot close
 
 | Comando | Para que serve |
 | --- | --- |
-| `pad` | botões, analógicos e gatilhos: `pad left=[1,0] rt=0.8 ms=500` |
+| `pad` | botões, analógicos e gatilhos: `pad 'left=[1,0]' rt=0.8 ms=500` |
 | `combo` | entradas sobrepostas, cada uma com seu início e duração, inclusive vários dedos |
 | `hold` | define tudo o que o jogador está segurando agora |
 | `plug` | conecta ou desconecta um controle |
