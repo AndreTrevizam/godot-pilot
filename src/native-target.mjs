@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Bridge } from './bridge.mjs'
-import { findGodot } from './godot.mjs'
+import { audioArgs, findGodot } from './godot.mjs'
 
 const KEYS = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Control: 'Ctrl', PageUp: 'PageUp', PageDown: 'PageDown', ' ': 'Space' }
 
@@ -28,7 +28,7 @@ export class NativeTarget {
       '--windowed',
       '--resolution',
       `${size[0]}x${size[1]}`,
-      ...(headless ? ['--headless'] : []),
+      ...(headless ? ['--headless'] : audioArgs()),
     ]
     target.child = spawn(app ? executable(app) : findGodot(), args, {
       env: { ...process.env, GODOT_PILOT_URL: target.bridge.url },

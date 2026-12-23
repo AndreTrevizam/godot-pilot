@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const NAMES = ['godot', 'godot4', 'Godot', 'godot.exe']
+const NAMES = process.platform === 'win32' ? ['godot.exe', 'godot4.exe'] : ['godot', 'godot4', 'Godot']
 const FIXED = {
   darwin: ['/Applications/Godot.app/Contents/MacOS/Godot'],
   linux: ['/usr/bin/godot', '/usr/local/bin/godot', '/snap/bin/godot'],
@@ -16,6 +16,13 @@ export function findGodot() {
   )
   if (!found) throw new Error('Godot was not found. Put it on PATH or set the GODOT environment variable to its full path.')
   return found
+}
+
+// Without a sound card Godot logs an error that is not the game's fault.
+export function audioArgs(platform = process.platform, env = process.env, exists = fs.existsSync) {
+  if (platform !== 'linux' || env.PULSE_SERVER) return []
+  const hasSound = exists('/dev/snd') || exists(path.join(env.XDG_RUNTIME_DIR ?? '/run', 'pulse/native'))
+  return hasSound ? [] : ['--audio-driver', 'Dummy']
 }
 
 export function godotVersion() {
