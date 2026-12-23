@@ -72,3 +72,5 @@ godot-pilot close
 `src/stage.mjs` prepara a cópia, `src/native-target.mjs` e `src/web-target.mjs` abrem o jogo, `src/bridge.mjs` conversa com `bridge/pilot.gd` dentro dele, e `src/session.mjs` tem as ações do jogador. `npm test` joga os exemplos em todos os modos.
 
 Adaptado de [godot-playtest-harness](https://github.com/bshare/godot-playtest-harness), de Brandon Share (MIT).
+
+Os modelos 3D de `examples/simple-room` são do Furniture Kit 2.0, de [Kenney](https://kenney.nl/assets/furniture-kit) (CC0).
