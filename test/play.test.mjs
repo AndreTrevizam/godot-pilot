@@ -46,7 +46,7 @@ async function playWithFingers(session) {
   assert.ok(Math.abs(value - 2) < 0.1, `the pinch doubled the zoom: ${value}`)
 }
 
-describe('every mode', { concurrency: 5 }, () => {
+describe('every mode', { concurrency: process.env.CI ? 1 : 5 }, () => {
   for (const mode of ['engine', 'app', 'browser']) {
     test(`coins-2d: ${mode}`, () => playing({ project: example('coins-2d'), mode, size: [960, 540] }, playWithMouseAndKeyboard))
   }

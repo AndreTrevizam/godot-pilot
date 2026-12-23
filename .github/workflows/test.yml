@@ -27,6 +27,6 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+        run: xvfb-run -a node --test --test-concurrency=1 "test/*.test.mjs"
       - if: runner.os != 'Linux'
-        run: npm test
+        run: node --test --test-concurrency=1 "test/*.test.mjs"

@@ -20,6 +20,7 @@ export function findGodot() {
 
 // Without a sound card Godot logs an error that is not the game's fault.
 export function audioArgs(platform = process.platform, env = process.env, exists = fs.existsSync) {
+  if (env.CI) return ['--audio-driver', 'Dummy']
   if (platform !== 'linux' || env.PULSE_SERVER) return []
   const hasSound = exists('/dev/snd') || exists(path.join(env.XDG_RUNTIME_DIR ?? '/run', 'pulse/native'))
   return hasSound ? [] : ['--audio-driver', 'Dummy']

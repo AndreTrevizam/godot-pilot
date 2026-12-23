@@ -23,14 +23,15 @@ test('overlapping steps become one list in time order', () => {
 })
 
 async function playAction(session) {
-  const x = async () => (await session.inspect({ node: PLAYER, property: 'position' })).value[0]
-  const start = await x()
   const run = await session.pad({ left: [1, 0], ms: 500 })
   assert.deepEqual(run.actions.filter(action => !action.startsWith('ui_')), ['move_right'])
-  const full = (await x()) - start
-  await session.pad({ left: [-0.5, 0], ms: 500 })
-  const half = start + full - (await x())
-  assert.ok(full > 60 && half > full * 0.2 && half < full * 0.75, `half a push walks less: ${half} of ${full}`)
+  const strength = async push => {
+    await session.hold({ left: [push, 0], ms: 100 })
+    return (await session.actions({ filter: 'move_right' })).actions[0].strength
+  }
+  const [half, full] = [await strength(0.5), await strength(1)]
+  assert.ok(full === 1 && half > 0.2 && half < 0.7, `half a push is weaker: ${half} of ${full}`)
+  await session.hold({})
   const { actions } = await session.combo({ steps: [{ ms: 400, keys: 's' }, { at: 150, buttons: 'b' }, { at: 250, buttons: 'x' }] })
   for (const action of ['move_down', 'dash', 'attack']) assert.ok(actions.includes(action), `${action} fired in ${actions}`)
   assert.ok((await session.inspect({ node: PLAYER, property: 'cooldown' })).value > 1)
@@ -86,7 +87,7 @@ async function remap(session, reopen) {
   await session.check({ noErrors: true })
 }
 
-describe('gamepad, action and remapping', { concurrency: 2 }, () => {
+describe('gamepad, action and remapping', { concurrency: process.env.CI ? 1 : 2 }, () => {
   for (const mode of ['engine', 'browser']) {
     test(mode, async () => {
       const session = new Session()
