@@ -78,6 +78,7 @@ Um modelo leva mais de um segundo por decisão. Em jogos rápidos há dois camin
 
 - Fora do navegador, o jogo recebe os eventos do gamepad, mas `Input.get_connected_joypads()` continua vazio. Para testar telas que dependem dessa lista, use `browser`.
 - Vibração e sensores de movimento do controle não são simulados.
+- Nos modos `engine` e `app`, a janela abre sem foco, para que o que você digita em outro programa não entre no jogo. No Mac ela ainda vem para a frente. Um jogo que pausa ao perder o foco pode ficar pausado.
 - O perfil de celular simula tamanho e toque, mas não o desempenho nem o sistema de um aparelho real.
 - No modo `engine` com celular, `OS.has_feature("mobile")` continua falso.
 - `webkit` e `firefox` aceitam só um toque simples, sem arrastar com o dedo.

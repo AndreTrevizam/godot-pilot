@@ -89,6 +89,8 @@ export async function stageProject(project, slot = 'engine') {
   settings = setSetting(settings, 'application', 'config/use_custom_user_dir', 'true')
   settings = setSetting(settings, 'application', 'config/custom_user_dir_name', `"godot-pilot/${id}"`)
   settings = setSetting(settings, 'rendering', 'textures/vram_compression/import_etc2_astc', 'true')
+  // Without this the game takes the focus, and what the person types elsewhere on the computer reaches it.
+  settings = setSetting(settings, 'display', 'window/size/no_focus', 'true')
   fs.writeFileSync(path.join(stage, 'project.godot'), settings)
   const presets = path.join(source, 'export_presets.cfg')
   if (fs.existsSync(presets)) fs.copyFileSync(presets, path.join(stage, 'export_presets.cfg'))
